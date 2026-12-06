@@ -146,8 +146,8 @@ Open it from **Where does your network come from?** on the start page. Every sou
 | **Buyers from Stan** | One optional store export among several: any customer CSV with an Email column works the same way (Shopify or Gumroad too). The sample file gives "You share 4 buyers with Noor H.", one of the Lumen insiders. Display only: it writes no tie. |
 
 <div align="center">
-  <img src="./docs/images/connect.png" alt="The connect page after Use sample list: 1 new connection, 'You and Ravi Menon share 15 buyers' marked new, and a See it on the board button" width="800"/>
-  <br/><sub><code>/connect</code> after <b>Use sample list</b>: one new shared-buyers tie, shown on the open board.</sub>
+  <img src="./docs/images/connect.png" alt="The connect page on one screen: Your buyers with Add your buyers (CSV) on the left; Gmail and Calendar showing 2 network brands emailed (Lumen Skincare, Glow Agency) and 2 meetings with Lumen Skincare; LinkedIn connections; Buyers from Stan; and Instagram, labelled demo data, with 6 posts that tag a brand" width="800"/>
+  <br/><sub><code>/connect</code>: your buyers on the left, then Gmail and Calendar after <b>Show an example</b>, LinkedIn, Stan and Instagram.</sub>
 </div>
 
 ---
