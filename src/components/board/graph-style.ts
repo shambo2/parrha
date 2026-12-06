@@ -292,3 +292,19 @@ export function strokeFor(status: RouteStatus, kind: MapEdge["kind"], closed: bo
       return { color, width: 2.5, alpha: 0.6, dash: "2 8", glow: false, gradient: false };
   }
 }
+
+/**
+ * Motion on a map line. Moving dots only on an open, forwarded hop; never with reduced motion or
+ * once the brief is ready. Pure; unit-tested.
+ */
+export function edgeParticles(status: RouteStatus, kind: MapEdge["kind"], closed: boolean, reduced: boolean): boolean {
+  return !reduced && !closed && kind === "hop" && status === "forwarded";
+}
+
+/**
+ * The answered sweep fires once, on the change to answered: not on a line that was already
+ * answered when it first drew (page load), and never with reduced motion. Pure; unit-tested.
+ */
+export function sweepOnChange(prev: RouteStatus, next: RouteStatus, reduced: boolean): boolean {
+  return !reduced && next === "answered" && prev !== "answered";
+}

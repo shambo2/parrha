@@ -352,8 +352,20 @@ export const graph = {
     rerouted: { color: board.cat.cyan, width: 2, dash: [2, 8] as number[], alpha: 0.6 },
     /** A path still open when the brief is ready: no longer needed, so it goes quiet (thin, grey, dotted). */
     idle: { color: board.cat.neutral, width: 2, dash: [2, 6] as number[], alpha: 0.6 },
-    /** Light ember dots on the ember line, so they read as moving, not as part of the stroke. */
-    particle: { color: ember.light, width: 4, speed: 0.012, count: 2 },
+    /**
+     * Moving dots on a forwarded line: a near-white ember core (radius `width`) in a soft light-ember
+     * halo (radius `halo.width`, at `halo.alpha`), so they read as moving at projector distance.
+     * `dur` is ms per hop (calm, not frantic); `count` dots evenly spaced. The halo is a plain
+     * translucent circle, not a blur filter, so the animation stays cheap.
+     */
+    particle: { color: "#fff3e8", width: 6, halo: { color: ember.light, width: 12, alpha: 0.38 }, dur: 2200, speed: 0.012, count: 2 },
+    /**
+     * Answered: a one-time light sweep from you to the brand when a route turns answered. A
+     * near-white dash (`length` of each hop, pathLength 1) runs along each hop in turn, `segment`
+     * ms per hop, linear so the hops join into one sweep; a wider light-ember copy under it at
+     * `softAlpha` (wider by `softExtra`, at most twice the line width, so the thin brand line stays thin).
+     */
+    sweep: { color: "#fff3e8", length: 0.35, segment: 300, softColor: ember.light, softExtra: 8, softAlpha: 0.4 },
     /** Dark casing drawn under every lit path so it separates from crossing context edges. */
     casing: { color: board.bg, extra: 4 },
   },

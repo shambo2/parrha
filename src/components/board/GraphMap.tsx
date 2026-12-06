@@ -13,15 +13,16 @@
  *   glide to their new rows (motion.duration.path) and the new path draws in after the glide.
  * - Drawn like the logo (the Bridge mark): you a white disc, the brand an ember disc in a soft
  *   halo. Route status (mapStatusColor): pending a faint warm neutral, forwarded ember (the only
- *   glowing line, with moving dots), answered solid ember light to deep and its people filled
- *   ember, stalled grey dashed, rerouted cyan dotted (muted name, dotted ring, no fading). Once
+ *   glowing line, with near-white moving dots in a soft halo), answered solid ember light to deep
+ *   and its people filled ember (a one-time light sweep runs you to brand when it turns answered), stalled grey dashed, rerouted cyan dotted (muted name, dotted ring, no fading). Once
  *   the brief is ready an open path goes quiet.
- * - Reduced motion: no glide, no draw-in, no moving dots.
+ * - Reduced motion: no glide, no draw-in, no moving dots, no answered sweep.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { board, ember, graph, mapStatusColor, motion, useMediaQuery } from "@/components/ui";
 import type { BoardSnapshot } from "@/lib/api/contracts";
-import { edgePath, mapLabel, placeNodes, routeLayout, strokeFor, type MapNode, type Stroke } from "./graph-style";
+import type { RouteStatus } from "@/lib/api/contracts";
+import { edgeParticles, edgePath, mapLabel, placeNodes, routeLayout, strokeFor, sweepOnChange, type MapNode, type Stroke } from "./graph-style";
 
 /** Size scale from the panel width: 1 at a big projector map, smaller in a narrow side view. */
 function scaleFor(w: number) {
@@ -133,7 +134,8 @@ export default function GraphMap({ snapshot }: GraphMapProps) {
                 id={e.id}
                 d={edgePath(a, b, e.kind === "brand" ? "late" : e.from === youId ? "early" : "mid")}
                 stroke={strokeFor(e.status, e.kind, closed)}
-                particles={!reduced && !closed && e.kind === "hop" && e.status === "forwarded"}
+                status={e.status}
+                particles={edgeParticles(e.status, e.kind, closed, reduced)}
                 hop={e.hop}
                 born={born}
                 reduced={reduced}
@@ -205,14 +207,32 @@ interface EdgeProps {
   id: string;
   d: string;
   stroke: Stroke;
+  status: RouteStatus;
   particles: boolean;
   hop: number;
   born: React.RefObject<number>;
   reduced: boolean;
 }
 
-function Edge({ id, d, stroke, particles, hop, born, reduced }: EdgeProps) {
+function Edge({ id, d, stroke, status, particles, hop, born, reduced }: EdgeProps) {
   const ref = useRef<SVGGElement>(null);
+  const sweepRef = useRef<SVGGElement>(null);
+  const prevStatus = useRef(status);
+  // Answered: one light sweep along the route, hop by hop from you to the brand, only on the change.
+  useLayoutEffect(() => {
+    const prev = prevStatus.current;
+    prevStatus.current = status;
+    const el = sweepRef.current;
+    if (!sweepOnChange(prev, status, reduced) || !el || typeof el.animate !== "function") return;
+    const sw = graph.edge.sweep;
+    for (const p of Array.from(el.children)) {
+      p.animate([{ strokeDashoffset: sw.length, opacity: 1 }, { strokeDashoffset: -1, opacity: 1 }], {
+        duration: sw.segment,
+        delay: hop * sw.segment,
+        easing: "linear",
+      });
+    }
+  }, [status, hop, reduced]);
   // Draw in left to right (the map always reads left to right), once, when the path first appears.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -246,14 +266,41 @@ function Edge({ id, d, stroke, particles, hop, born, reduced }: EdgeProps) {
         filter={stroke.glow ? "url(#map-glow)" : undefined}
         style={shape}
       />
+      {status === "answered" && !reduced ? (
+        // Hidden until the sweep runs (opacity 0); pathLength 1 so the dash is a share of the hop.
+        <g ref={sweepRef} data-sweep>
+          {[true, false].map((soft) => (
+            <path
+              key={soft ? "soft" : "core"}
+              d={d}
+              pathLength={1}
+              fill="none"
+              stroke={soft ? graph.edge.sweep.softColor : graph.edge.sweep.color}
+              strokeOpacity={soft ? graph.edge.sweep.softAlpha : 1}
+              strokeWidth={stroke.width + (soft ? Math.min(graph.edge.sweep.softExtra, stroke.width * 2) : 0)}
+              strokeDasharray={`${graph.edge.sweep.length} 2`}
+              strokeDashoffset={graph.edge.sweep.length}
+              strokeLinecap="round"
+              opacity={0}
+              style={shape}
+            />
+          ))}
+        </g>
+      ) : null}
       {particles
-        ? [0, 0.7].map((begin) => (
-            <circle key={begin} r={graph.edge.particle.width} fill={graph.edge.particle.color}>
-              <animateMotion dur="1.4s" begin={`${begin}s`} repeatCount="indefinite" rotate="auto">
-                <mpath href={`#${pathId}`} />
-              </animateMotion>
-            </circle>
-          ))
+        ? Array.from({ length: graph.edge.particle.count }, (_, i) => {
+            const pt = graph.edge.particle;
+            return (
+              // A negative begin starts each dot part-way along, so none waits at the corner of the map.
+              <g key={i} data-particle>
+                <circle r={pt.halo.width} fill={pt.halo.color} fillOpacity={pt.halo.alpha} />
+                <circle r={pt.width} fill={pt.color} />
+                <animateMotion dur={`${pt.dur}ms`} begin={`${-Math.round((i * pt.dur) / pt.count)}ms`} repeatCount="indefinite">
+                  <mpath href={`#${pathId}`} />
+                </animateMotion>
+              </g>
+            );
+          })
         : null}
     </g>
   );
