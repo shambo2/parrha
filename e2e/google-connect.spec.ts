@@ -30,6 +30,8 @@ test("Google connect: hidden when not set up; ?gmail=error shows the error once"
   await page.goto("/connect");
   await expect(page.getByRole("button", { name: "Add your buyers (CSV)" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Gmail and Calendar/ })).toHaveCount(0);
+  // The card still shows, with only "Show an example".
+  await expect(page.getByRole("region", { name: "Gmail and Calendar" }).getByRole("button", { name: "Show an example" })).toBeVisible();
 
   await page.route("**/api/connect/gmail", (route) => route.fulfill({ json: { configured: true, lastImport: null, calendarImport: null } }));
   await page.goto("/connect?gmail=error");
@@ -62,4 +64,41 @@ test("Google connect: a DEMO_BRAND_DOMAINS stand-in match shows the seeded brand
     // No horizontal overflow at 375 with the longer name.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
+});
+
+test("Google connect: 'Show an example' without Google keys fills the normal result view, no request, at 1920, 1440 and 375", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await unlock(page);
+  for (const width of [1920, 1440, 375]) {
+    await page.setViewportSize({ width, height: width === 1920 ? 1080 : width === 375 ? 812 : 900 });
+    await page.goto("/connect");
+    const card = page.getByRole("region", { name: "Gmail and Calendar" });
+    const button = card.getByRole("button", { name: "Show an example" });
+    await expect(button).toBeVisible();
+    // Keys are not set in e2e: no real Connect link.
+    await expect(card.getByRole("link", { name: /Gmail and Calendar/ })).toHaveCount(0);
+
+    // The example is client-only: clicking makes no request at all.
+    const requests: string[] = [];
+    const onRequest = (r: import("@playwright/test").Request) => requests.push(r.url());
+    page.on("request", onRequest);
+    await button.click();
+    const list = card.getByRole("list", { name: "Network brands in your Gmail" });
+    await expect(list.getByText("Lumen Skincare", { exact: true })).toBeVisible();
+    await expect(list.getByText("3 emails · last Nov 28, 2026")).toBeVisible();
+    await expect(list.getByText("Glow Agency", { exact: true })).toBeVisible();
+    await expect(card.getByText("From your Calendar: 2 meetings with Lumen Skincare, last on Nov 28, 2026.")).toBeVisible();
+    page.off("request", onRequest);
+    expect(requests.filter((u) => u.includes("/api/"))).toEqual([]);
+
+    // Looks like a normal import result: no sample/example label on it.
+    for (const id of ["gmail-result", "calendar-result"]) {
+      expect(await card.locator(`section[aria-labelledby="${id}"]`).innerText()).not.toMatch(/sample|invented|demo/i);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  expect(errors).toEqual([]);
 });

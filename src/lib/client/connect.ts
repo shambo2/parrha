@@ -275,3 +275,31 @@ export function gmailOutcome(search: string): GmailOutcome | null {
   const v = new URLSearchParams(search).get("gmail");
   return v === "done" || v === "error" ? v : null;
 }
+
+// ---------------------------------------------------------------- Gmail example (no Google call)
+
+/**
+ * "Show an example" on the Gmail and Calendar card: a fixed, invented result shown in the
+ * normal result view. Pure client data: no Google call, no request, no DB write, so scoring,
+ * routes and the board never change. Brand ids, names and domains match the seed.
+ */
+export const GMAIL_EXAMPLE: { lastImport: GmailImport; calendarImport: CalendarImport } = {
+  lastImport: {
+    scanned: 500,
+    distinctDomains: 64,
+    timedOut: false,
+    importedAt: "2026-12-06T12:00:00.000Z",
+    brands: [
+      { brandId: "br_lumen", name: "Lumen Skincare", domain: "lumenskincare.example", messages: 3, lastDate: "2026-11-28" },
+      { brandId: "br_glow", name: "Glow Agency", domain: "glowagency.example", messages: 2, lastDate: "2026-11-12" },
+    ],
+  },
+  calendarImport: {
+    scanned: 120,
+    distinctDomains: 38,
+    timedOut: false,
+    capped: false,
+    importedAt: "2026-12-06T12:00:00.000Z",
+    brands: [{ brandId: "br_lumen", name: "Lumen Skincare", domain: "lumenskincare.example", meetings: 2, lastDate: "2026-11-28" }],
+  },
+};
