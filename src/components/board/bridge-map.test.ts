@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { board, ember, graph, mapStatusColor, materials } from "@/components/ui";
 import type { RouteStatus } from "@/lib/api/contracts";
 import { MapLegend } from "./MapLegend";
-import { strokeFor } from "./graph-style";
+import { edgeParticles, strokeFor, sweepOnChange } from "./graph-style";
 
 function contrast(a: string, b: string): number {
   const lum = (hex: string) => {
@@ -62,5 +62,55 @@ describe("bridge map", () => {
   it("the legend's Answered sample is ember", () => {
     const out = renderToStaticMarkup(h(MapLegend, { statuses: ["answered"] }));
     expect(out).toContain(`stroke="${ember.mid}"`);
+  });
+});
+
+describe("map motion", () => {
+  it("forwarded dots are big, near-white ember in a light-ember halo, calm, and read on the ember line", () => {
+    const p = graph.edge.particle;
+    expect(p.width).toBeGreaterThanOrEqual(5);
+    expect(p.width).toBeLessThanOrEqual(6);
+    expect(p.width).toBeGreaterThan(strokeFor("forwarded", "hop", false).width / 2);
+    expect(p.halo.width).toBeGreaterThan(p.width);
+    expect(p.halo.color).toBe(ember.light);
+    expect(p.dur).toBeGreaterThanOrEqual(1800);
+    // The core stands apart from the line it rides on, and from every field.
+    expect(contrast(p.color, ember.mid)).toBeGreaterThanOrEqual(1.8);
+    for (const bg of fields) expect(contrast(p.color, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("the answered sweep runs you to brand in about 900-1500 ms over a 2-3 hop route, near-white like the dots", () => {
+    const s = graph.edge.sweep;
+    expect(s.color).toBe(graph.edge.particle.color);
+    expect(s.softColor).toBe(ember.light);
+    expect(2 * s.segment).toBeGreaterThanOrEqual(600);
+    expect(3 * s.segment).toBeLessThanOrEqual(1500);
+    expect(s.minWidth).toBeGreaterThanOrEqual(6);
+    expect(s.minSoftWidth).toBeGreaterThanOrEqual(12);
+    expect(s.softAlpha).toBeGreaterThanOrEqual(0.6);
+    expect(s.length).toBeGreaterThan(0);
+    expect(s.length).toBeLessThan(1);
+  });
+
+  it("dots only on an open forwarded hop, never with reduced motion", () => {
+    expect(edgeParticles("forwarded", "hop", false, false)).toBe(true);
+    expect(edgeParticles("forwarded", "hop", false, true)).toBe(false);
+    expect(edgeParticles("forwarded", "hop", true, false)).toBe(false);
+    expect(edgeParticles("forwarded", "brand", false, false)).toBe(false);
+    for (const s of ["pending", "answered", "stalled", "rerouted"] as const) expect(edgeParticles(s, "hop", false, false)).toBe(false);
+  });
+
+  it("the sweep fires only on the change to answered, never with reduced motion or on an already-answered line", () => {
+    expect(sweepOnChange("forwarded", "answered", false)).toBe(true);
+    expect(sweepOnChange("pending", "answered", false)).toBe(true);
+    expect(sweepOnChange("forwarded", "answered", true)).toBe(false);
+    expect(sweepOnChange("answered", "answered", false)).toBe(false);
+    expect(sweepOnChange("forwarded", "stalled", false)).toBe(false);
+  });
+
+  it("pending, stalled and rerouted lines are unchanged", () => {
+    expect(strokeFor("pending", "hop", false)).toMatchObject({ width: 4, alpha: 0.6, dash: undefined, glow: false });
+    expect(strokeFor("stalled", "hop", false)).toMatchObject({ width: 4, dash: "10 8" });
+    expect(strokeFor("rerouted", "hop", false)).toMatchObject({ width: 2.5, alpha: 0.6, dash: "2 8" });
   });
 });
