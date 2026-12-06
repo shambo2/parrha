@@ -39,3 +39,27 @@ test("Google connect: hidden when not set up; ?gmail=error shows the error once"
   expect(await page.locator("main").innerText()).not.toContain("@");
   expect(errors).toEqual([]);
 });
+
+test("Google connect: a DEMO_BRAND_DOMAINS stand-in match shows the seeded brand with '(demo stand-in)', at 1440 and 375", async ({ page }) => {
+  await unlock(page);
+  const lumen = { brandId: "br_lumen", name: "Lumen Skincare (demo stand-in)", domain: "lumenskincare.example", lastDate: "2026-11-28" };
+  const now = new Date().toISOString();
+  await page.route("**/api/connect/gmail", (route) =>
+    route.fulfill({
+      json: {
+        configured: true,
+        lastImport: { scanned: 500, distinctDomains: 40, timedOut: false, importedAt: now, brands: [{ ...lumen, messages: 3 }] },
+        calendarImport: { scanned: 120, distinctDomains: 30, timedOut: false, capped: false, importedAt: now, brands: [{ ...lumen, meetings: 2 }] },
+      },
+    }),
+  );
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.goto("/connect");
+    const list = page.getByRole("list", { name: "Network brands in your Gmail" });
+    await expect(list.getByText("Lumen Skincare (demo stand-in)", { exact: true })).toBeVisible();
+    await expect(page.getByText("From your Calendar: 2 meetings with Lumen Skincare (demo stand-in), last on Nov 28, 2026.")).toBeVisible();
+    // No horizontal overflow at 375 with the longer name.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
