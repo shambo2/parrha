@@ -28,6 +28,24 @@ Cloudflare Quick Tunnels don't carry Server-Sent Events, and the board's live up
 - Wrong person in a seat, or a phone lost its link: `/admin` → **Reset demo** (tap twice), then both judges scan again.
 - Phones follow the newest brand check started from the start page. A manager check (Starpath) does not take the phones, and a replay doesn't move them.
 
+## Creator sign-in (optional, Supabase)
+
+Off unless both env vars below are set. Off = every page works as before, no account needed (use this for the offline fallback).
+When on, the start page, the board, `/connect` and `/managers` ask for sign-in. Judges' phone pages, `/admin`, `/brief` and the APIs stay open.
+
+One-time setup:
+
+1. Create a free project at supabase.com.
+2. Authentication > Sign In / Providers > Email: on.
+3. Same page: turn **Confirm email** off for the demo (otherwise a new account must click an email link before it can sign in).
+4. Authentication > URL Configuration: Site URL `http://localhost:3000`; add redirect URL `http://localhost:3000/auth/callback` (and `<tunnel URL>/auth/callback` only if a creator page is ever opened through the tunnel).
+5. Project Settings > API: copy the Project URL and the anon (publishable) key into `.env.local`:
+   `NEXT_PUBLIC_SUPABASE_URL=` and `NEXT_PUBLIC_SUPABASE_ANON_KEY=`.
+6. Restart the app. These are build-time values: `npm run dev` picks them up on restart; for `next start` rebuild first (`start-demo.ps1` builds unless `-SkipBuild`).
+7. Open `http://localhost:3000`, you land on `/signin`. Create an account once before the demo, then stay signed in.
+
+To turn it off (no network, Supabase down): empty both values in `.env.local`, rebuild or restart.
+
 ## Scripts
 
 | Script | What it does |

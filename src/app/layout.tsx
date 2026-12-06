@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { BRAND } from "@/config/brand";
+import { Suspense } from "react";
+import { AccountBar } from "@/components/auth/AccountBar";
+import { isAuthEnabled } from "@/lib/auth/config";
 import "./globals.css";
 
 // Fonts are self-hosted by next/font at build time: no network at demo time.
@@ -34,7 +37,15 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable} ${serif.variable}`}>
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {/* Creator sign-in pill; nothing at all when sign-in is off. Suspense: it reads the URL (cache components). */}
+        {isAuthEnabled() ? (
+          <Suspense fallback={null}>
+            <AccountBar />
+          </Suspense>
+        ) : null}
+        {children}
+      </body>
     </html>
   );
 }
