@@ -4,16 +4,18 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/auth/browser";
-import { SIGNIN_PATH, isAuthEnabled, isGatedPath } from "@/lib/auth/config";
+import { SIGNIN_PATH, accountBarTheme, isAuthEnabled } from "@/lib/auth/config";
 
 /**
- * Signed-in email and "Sign out", pinned small to the bottom-left of creator pages.
- * Renders nothing when auth is off or on judges' / public pages, so the demo layout is unchanged.
+ * Signed-in name and "Sign out", small at the top-right of the start, connect and managers pages.
+ * Absolute, not fixed: it scrolls away with the page so it never sits over content.
+ * Renders nothing when auth is off, on the board, or on judges' / public pages.
  */
 export function AccountBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const show = isAuthEnabled() && isGatedPath(pathname ?? "");
+  const theme = accountBarTheme(pathname ?? "");
+  const show = isAuthEnabled() && theme !== null;
   const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -51,9 +53,10 @@ export function AccountBar() {
   return (
     <div
       data-testid="account-bar"
-      className="plate-strong fixed bottom-3 left-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-full py-1 pl-3.5 pr-1 text-micro text-ink-muted"
+      data-theme={theme ?? undefined}
+      className="plate-strong absolute right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full py-1 pl-3.5 pr-1 text-micro text-ink-muted"
     >
-      <span className="truncate" title={email}>
+      <span className="truncate">
         Signed in as <span className="font-semibold text-ink">{name}</span>
       </span>
       <Button variant="ghost" size="sm" onClick={signOut} loading={busy} loadingLabel="Signing out">

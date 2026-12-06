@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, TextField } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/auth/browser";
 import { AUTH_CALLBACK_PATH } from "@/lib/auth/config";
+import { authErrorView, type AuthErrorField, type AuthErrorView } from "@/lib/auth/messages";
 
 type Mode = "signin" | "signup";
 
@@ -20,9 +21,23 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(linkFailed ? "That link did not work. Sign in with your email and password." : null);
+  const [error, setError] = useState<AuthErrorView | null>(
+    linkFailed ? { message: "That link did not work. Sign in with your email and password.", field: "email" } : null,
+  );
+  // Bumped on every failed submit so focus moves to the field even when the message repeats.
+  const [errorTick, setErrorTick] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const copy = COPY[mode];
+
+  function fail(message: string, field: AuthErrorField) {
+    setError({ message, field });
+    setErrorTick((t) => t + 1);
+  }
+
+  useEffect(() => {
+    if (errorTick === 0 || !error) return;
+    document.getElementById(error.field)?.focus();
+  }, [errorTick, error]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,7 +49,7 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
       return;
     }
     if (!email.trim() || password.length < 6) {
-      setError("Enter your email and a password of at least 6 characters.");
+      fail("Enter your email and a password of at least 6 characters.", email.trim() ? "password" : "email");
       return;
     }
     setBusy(true);
@@ -42,7 +57,8 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
       if (mode === "signin") {
         const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (err) {
-          setError(err.message || "Sign-in failed. Check your email and password.");
+          const v = authErrorView(err);
+          fail(v.message, v.field);
           return;
         }
       } else {
@@ -53,7 +69,8 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
           options: { emailRedirectTo: redirect },
         });
         if (err) {
-          setError(err.message || "Could not create the account.");
+          const v = authErrorView(err);
+          fail(v.message, v.field);
           return;
         }
         if (!data.session) {
@@ -65,7 +82,8 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
       router.replace(next);
       router.refresh();
     } catch {
-      setError("Could not reach the sign-in service. Try again.");
+      const v = authErrorView({ status: 0 });
+      fail(v.message, v.field);
     } finally {
       setBusy(false);
     }
@@ -73,7 +91,10 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
-      <h1 className="font-serif text-display font-normal leading-tight">{copy.title}</h1>
+      <div className="flex flex-col gap-1.5">
+        <h1 className="font-serif text-display font-normal leading-tight">{copy.title}</h1>
+        <p className="text-caption text-ink-muted">{mode === "signin" ? "Sign in" : "Create an account"} to find warm paths to brands.</p>
+      </div>
       <TextField
         id="email"
         name="email"
@@ -85,6 +106,7 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         disabled={busy}
+        error={error?.field === "email" ? error.message : undefined}
         autoFocus
       />
       <TextField
@@ -94,15 +116,11 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
         label="Password"
         autoComplete={mode === "signin" ? "current-password" : "new-password"}
         hint={mode === "signup" ? "At least 6 characters." : undefined}
+        error={error?.field === "password" ? error.message : undefined}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         disabled={busy}
       />
-      {error ? (
-        <p role="alert" className="text-caption font-medium text-danger">
-          {error}
-        </p>
-      ) : null}
       {notice ? (
         <p role="status" className="text-caption text-ink">
           {notice}

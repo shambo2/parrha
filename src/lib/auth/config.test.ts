@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAuthEnabled, isGatedPath, safeNextPath, signinUrlFor, supabaseConfig } from "./config";
+import { accountBarTheme, isAuthEnabled, isGatedPath, safeNextPath, signinUrlFor, supabaseConfig } from "./config";
 
 describe("isAuthEnabled", () => {
   it("is off when both vars are missing", () => {
@@ -50,7 +50,7 @@ describe("safeNextPath / signinUrlFor", () => {
   it("keeps same-site paths", () => {
     expect(safeNextPath("/check/chk_1?x=1")).toBe("/check/chk_1?x=1");
   });
-  it.each([null, undefined, "", "https://evil.test/", "//evil.test", "/\\evil.test", "check", "/signin?next=/", "/auth/callback"])(
+  it.each([null, undefined, "", "https://evil.test/", "//evil.test", "/\\evil.test", "check", "/signin?next=/", "/auth/callback", "/\t/evil.test", "/\n/evil.test", "/\r\n/evil.test", "/\t\\evil.test", "/ /evil.test", "/..//evil.test"])(
     "falls back to / for %s",
     (n) => {
       expect(safeNextPath(n)).toBe("/");
@@ -59,5 +59,16 @@ describe("safeNextPath / signinUrlFor", () => {
   it("builds the sign-in URL", () => {
     expect(signinUrlFor("/")).toBe("/signin");
     expect(signinUrlFor("/check/chk_1")).toBe("/signin?next=%2Fcheck%2Fchk_1");
+  });
+});
+
+describe("accountBarTheme", () => {
+  it("shows on the start, connect and managers pages with their theme", () => {
+    expect(accountBarTheme("/")).toBe("auto");
+    expect(accountBarTheme("/connect")).toBe("auto");
+    expect(accountBarTheme("/managers")).toBe("board");
+  });
+  it.each(["/check/chk_1", "/join", "/f/tok", "/a/tok", "/admin", "/brief/chk_1", "/signin"])("hides on %s", (p) => {
+    expect(accountBarTheme(p)).toBeNull();
   });
 });

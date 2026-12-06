@@ -55,15 +55,42 @@ export function isGatedPath(pathname: string): boolean {
   );
 }
 
-/** Only same-site relative paths are allowed as a post-sign-in target; anything else goes to `/`. */
+const SITE_PROBE = "http://site.invalid";
+const isUnder = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
+/**
+ * Only same-site relative paths are allowed as a post-sign-in target; anything else goes to `/`.
+ * Control characters and backslashes are refused outright: the URL parser drops tab/LF/CR, so
+ * "/<tab>/evil.test" would otherwise become "//evil.test". The result is re-serialised from a parsed URL.
+ */
 export function safeNextPath(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  if (next.startsWith(SIGNIN_PATH) || next.startsWith(AUTH_CALLBACK_PATH)) return "/";
-  return next;
+  if (!next || !next.startsWith("/")) return "/";
+  if (/[\u0000-\u001F\u007F\\ ]/.test(next)) return "/";
+  let u: URL;
+  try {
+    u = new URL(next, SITE_PROBE);
+  } catch {
+    return "/";
+  }
+  if (u.origin !== SITE_PROBE) return "/";
+  // "/..//x" normalises to the protocol-relative "//x".
+  if (u.pathname.startsWith("//")) return "/";
+  if (isUnder(u.pathname, SIGNIN_PATH) || isUnder(u.pathname, AUTH_CALLBACK_PATH)) return "/";
+  return `${u.pathname}${u.search}${u.hash}`;
 }
 
 /** "/signin?next=<path>" for a gated request. */
 export function signinUrlFor(pathWithSearch: string): string {
   const next = safeNextPath(pathWithSearch);
   return next === "/" ? SIGNIN_PATH : `${SIGNIN_PATH}?next=${encodeURIComponent(next)}`;
+}
+
+/**
+ * Theme for the account pill on a path, or null where it is hidden: everywhere but the gated
+ * creator pages, and on the projector board (/check/*), where Sign out is not needed.
+ * /managers is a dark ("board" theme) page; / and /connect follow the OS ("auto").
+ */
+export function accountBarTheme(pathname: string): "auto" | "board" | null {
+  if (!isGatedPath(pathname) || pathname.startsWith("/check/")) return null;
+  return pathname === "/managers" || pathname.startsWith("/managers/") ? "board" : "auto";
 }

@@ -23,13 +23,24 @@ test.describe("auth off", () => {
     await page.goto("/signin?next=%2Fconnect");
     await expect(page).toHaveURL(/\/connect$/);
   });
+
+  test("/signin never sends you off-site and the callback is 404", async ({ page, request, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    for (const next of ["%2F%09%2Fevil.test", "%2F%0A%2Fevil.test", "%2F%5Cevil.test", "%2F%2Fevil.test"]) {
+      await page.goto(`/signin?next=${next}`);
+      expect(new URL(page.url()).origin, next).toBe(origin);
+    }
+    const res = await request.get("/signin?next=%2Fconnect", { maxRedirects: 0 });
+    expect(res.status(), "auth-off /signin is a redirect, not a page").toBe(307);
+    expect((await request.get("/auth/callback?code=x", { maxRedirects: 0 })).status()).toBe(404);
+  });
 });
 
 test.describe("auth on", () => {
   test.skip(!AUTH_ON, "set E2E_AUTH=1 and the Supabase vars to run");
 
   test("creator pages redirect to sign-in; open pages do not", async ({ page, request }) => {
-    for (const path of ["/", "/connect", "/managers", "/check/chk_missing"]) {
+    for (const path of ["/", "/connect", "/managers", "/check/chk_missing", "/check/x.json"]) {
       await page.goto(path);
       const url = new URL(page.url());
       expect(url.pathname, path).toBe("/signin");
