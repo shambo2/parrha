@@ -24,6 +24,9 @@ const serverEnv: Record<string, string> = {
   EMAIL_HASH_SALT: E2E_EMAIL_HASH_SALT,
   // Fixture mode would bypass the server entirely.
   NEXT_PUBLIC_USE_FIXTURE: "",
+  // Creator sign-in stays off (an empty value also stops .env.local from turning it on),
+  // unless E2E_AUTH=1 and the Supabase vars are in the shell (e2e/auth.spec.ts then tests the gate).
+  ...(process.env.E2E_AUTH === "1" ? {} : { NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_ANON_KEY: "" }),
   SSE_HEARTBEAT_MS: "5000",
   ...Object.fromEntries(Object.entries(E2E_TIMERS).map(([k, v]) => [k, String(v)])),
 };
