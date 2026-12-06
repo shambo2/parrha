@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, connection, type NextRequest } from "next/server";
 import { SIGNIN_PATH, safeNextPath, supabaseConfig } from "@/lib/auth/config";
 
 /**
@@ -9,6 +9,7 @@ import { SIGNIN_PATH, safeNextPath, supabaseConfig } from "@/lib/auth/config";
  * 404 when auth is off.
  */
 export async function GET(request: NextRequest) {
+  await connection(); // always per request, never prerendered
   const cfg = supabaseConfig();
   if (!cfg) return new NextResponse("Not found", { status: 404 });
 
