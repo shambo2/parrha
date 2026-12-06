@@ -9,6 +9,8 @@ import { authErrorView, type AuthErrorField, type AuthErrorView } from "@/lib/au
 
 type Mode = "signin" | "signup";
 
+const FORM_ERROR_ID = "signin-form-error";
+
 const COPY: Record<Mode, { title: string; submit: string; busy: string; switchText: string; switchTo: string }> = {
   signin: { title: "Sign in", submit: "Sign in", busy: "Signing in", switchText: "New here?", switchTo: "Create an account" },
   signup: { title: "Create an account", submit: "Create account", busy: "Creating account", switchText: "Have an account?", switchTo: "Sign in" },
@@ -22,7 +24,7 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AuthErrorView | null>(
-    linkFailed ? { message: "That link did not work. Sign in with your email and password.", field: "email" } : null,
+    linkFailed ? { message: "That link did not work. Sign in with your email and password.", field: "form" } : null,
   );
   // Bumped on every failed submit so focus moves to the field even when the message repeats.
   const [errorTick, setErrorTick] = useState(0);
@@ -36,7 +38,7 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
 
   useEffect(() => {
     if (errorTick === 0 || !error) return;
-    document.getElementById(error.field)?.focus();
+    document.getElementById(error.field === "form" ? FORM_ERROR_ID : error.field)?.focus();
   }, [errorTick, error]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -93,7 +95,7 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-serif text-display font-normal leading-tight">{copy.title}</h1>
-        <p className="text-caption text-ink-muted">{mode === "signin" ? "Sign in" : "Create an account"} to find warm paths to brands.</p>
+        <p className="text-caption text-ink-muted">{mode === "signin" ? "Find people who can introduce you to brands." : "Create an account to find people who can introduce you to brands."}</p>
       </div>
       <TextField
         id="email"
@@ -124,6 +126,11 @@ export function SignInForm({ next, linkFailed }: { next: string; linkFailed?: bo
       {notice ? (
         <p role="status" className="text-caption text-ink">
           {notice}
+        </p>
+      ) : null}
+      {error?.field === "form" ? (
+        <p id={FORM_ERROR_ID} role="alert" tabIndex={-1} className="text-caption font-medium text-danger outline-none">
+          {error.message}
         </p>
       ) : null}
       <Button type="submit" size="tap" iconEnd="arrowRight" loading={busy} loadingLabel={copy.busy}>

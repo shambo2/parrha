@@ -1,6 +1,6 @@
 /**
  * Plain messages for Supabase Auth errors. The raw error text (e.g. "Failed to fetch") is never shown.
- * `field` says which input to focus.
+ * `field` says where the message goes and what gets focus: an input, or "form" (a form-level alert).
  */
 export interface AuthErrorLike {
   name?: string;
@@ -9,7 +9,7 @@ export interface AuthErrorLike {
   message?: string;
 }
 
-export type AuthErrorField = "email" | "password";
+export type AuthErrorField = "email" | "password" | "form";
 
 export interface AuthErrorView {
   message: string;
@@ -30,10 +30,10 @@ export function authErrorView(err: AuthErrorLike | null | undefined): AuthErrorV
   const name = err?.name ?? "";
   const msg = (err?.message ?? "").toLowerCase();
   if (name === "AuthRetryableFetchError" || status === 0 || name === "TypeError" || msg.includes("failed to fetch")) {
-    return { message: AUTH_MESSAGES.network, field: "email" };
+    return { message: AUTH_MESSAGES.network, field: "form" };
   }
   if (status === 429 || code.startsWith("over_") || msg.includes("rate limit")) {
-    return { message: AUTH_MESSAGES.rateLimit, field: "email" };
+    return { message: AUTH_MESSAGES.rateLimit, field: "form" };
   }
   if (code === "invalid_credentials" || msg.includes("invalid login credentials")) {
     return { message: AUTH_MESSAGES.credentials, field: "password" };
@@ -41,5 +41,5 @@ export function authErrorView(err: AuthErrorLike | null | undefined): AuthErrorV
   if (code === "user_already_exists" || code === "email_exists" || msg.includes("already registered")) {
     return { message: AUTH_MESSAGES.exists, field: "email" };
   }
-  return { message: AUTH_MESSAGES.generic, field: "email" };
+  return { message: AUTH_MESSAGES.generic, field: "form" };
 }

@@ -50,18 +50,23 @@ export function AccountBar() {
     }
   }
 
+  // Below sm the pill sits in normal flow above the page (right-aligned), so it never covers the
+  // page header; from sm up it floats at the top-right. Text stays at the light-theme micro size
+  // (14px) even on the dark board theme, whose micro size is larger.
   return (
-    <div
-      data-testid="account-bar"
-      data-theme={theme ?? undefined}
-      className="plate-strong absolute right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full py-1 pl-3.5 pr-1 text-micro text-ink-muted"
-    >
-      <span className="truncate">
-        Signed in as <span className="font-semibold text-ink">{name}</span>
-      </span>
-      <Button variant="ghost" size="sm" onClick={signOut} loading={busy} loadingLabel="Signing out">
-        Sign out
-      </Button>
+    <div className="flex justify-end px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:contents">
+      <div
+        data-testid="account-bar"
+        data-theme={theme ?? undefined}
+        className="plate-strong z-40 mb-2 flex max-w-full items-center gap-1 rounded-full py-1 pl-3.5 pr-1 text-[0.875rem]! leading-tight text-ink-muted sm:absolute sm:right-[max(0.75rem,env(safe-area-inset-right))] sm:top-[max(0.75rem,env(safe-area-inset-top))] sm:mb-0 sm:max-w-[calc(100vw-1.5rem)]"
+      >
+        <span className="truncate">
+          Signed in as <span className="font-semibold text-ink">{name}</span>
+        </span>
+        <Button variant="ghost" size="sm" onClick={signOut} loading={busy} loadingLabel="Signing out" className="text-[0.875rem]! max-sm:h-11">
+          Sign out
+        </Button>
+      </div>
     </div>
   );
 }

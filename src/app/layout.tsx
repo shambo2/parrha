@@ -38,13 +38,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable} ${serif.variable}`}>
       <body className="min-h-dvh">
-        {children}
         {/* Creator sign-in pill; nothing at all when sign-in is off. Suspense: it reads the URL (cache components). */}
         {isAuthEnabled() ? (
           <Suspense fallback={null}>
             <AccountBar />
           </Suspense>
         ) : null}
+        {children}
       </body>
     </html>
   );
