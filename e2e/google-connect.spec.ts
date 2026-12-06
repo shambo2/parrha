@@ -75,6 +75,10 @@ test("Google connect: 'Show an example' without Google keys fills the normal res
   for (const width of [1920, 1440, 375]) {
     await page.setViewportSize({ width, height: width === 1920 ? 1080 : width === 375 ? 812 : 900 });
     await page.goto("/connect");
+    // The button is in the server HTML, so it is visible before hydration and before the mount-time
+    // status fetches (/api/connect/*). Wait for both, or the click is lost or those fetches land in
+    // the "no request" list below.
+    await page.waitForLoadState("networkidle");
     const card = page.getByRole("region", { name: "Gmail and Calendar" });
     const button = card.getByRole("button", { name: "Show an example" });
     await expect(button).toBeVisible();
