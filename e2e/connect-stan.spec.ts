@@ -43,18 +43,16 @@ for (const vp of [
     await expect(card.getByText("Your Stan customer export. Emails are hashed.")).toBeVisible();
     await expect(card.getByRole("button", { name: "Upload Stan export (CSV)" })).toBeVisible();
     if (vp.name === "1920") {
-      // Two columns. The Gmail and Calendar card always shows now ("Show an example"), so row 1 is
-      // Gmail | LinkedIn and Stan wraps under Gmail; Instagram spans both columns.
-      const gm = await page.getByRole("region", { name: "Gmail and Calendar" }).boundingBox();
-      const liBox = await page.getByTestId("linkedin-connect").boundingBox();
-      const st = await card.boundingBox();
+      // Three columns (Gmail spans two rows): the Stan and LinkedIn buttons line up; Instagram
+      // sits under LinkedIn (no Stripe in e2e); the whole page fits one 1920x1080 screen.
+      const liBtn = await page.getByTestId("linkedin-connect").getByRole("button", { name: "Upload LinkedIn connections" }).boundingBox();
+      const stanBtn = await card.getByRole("button", { name: "Upload Stan export (CSV)" }).boundingBox();
+      expect(Math.abs(liBtn!.y - stanBtn!.y)).toBeLessThanOrEqual(1);
       const ig = await page.getByTestId("instagram-demo").boundingBox();
-      expect(gm && liBox && st && ig).toBeTruthy();
-      expect(Math.abs(gm!.y - liBox!.y)).toBeLessThanOrEqual(1);
-      expect(liBox!.x).toBeGreaterThan(gm!.x + gm!.width);
-      expect(Math.abs(st!.x - gm!.x)).toBeLessThanOrEqual(1);
-      expect(st!.y).toBeGreaterThan(gm!.y);
-      expect(Math.abs(ig!.x - gm!.x) <= 1 && Math.abs(ig!.x + ig!.width - (liBox!.x + liBox!.width)) <= 1).toBe(true);
+      const liBox = await page.getByTestId("linkedin-connect").boundingBox();
+      expect(ig && liBox && Math.abs(ig.x - liBox.x) <= 1 && Math.abs(ig.width - liBox.width) <= 1 && ig.y > liBox.y + liBox.height).toBe(true);
+      await expect(page.getByTestId("instagram-result")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(1080);
     }
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(SHOTS, `connect-stan-empty-${vp.name}.png`), fullPage: true });

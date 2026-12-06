@@ -99,8 +99,8 @@ export function ConnectView() {
   const next: NextStep = boardHref ? { href: boardHref, label: "Back to the board" } : { href: "/", label: "Next: pick a brand" };
 
   return (
-    <div className="flex flex-col gap-12">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
+    <div className="flex flex-col gap-12 2xl:grid 2xl:grid-cols-[24rem_minmax(0,1fr)] 2xl:items-start 2xl:gap-10">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-8 2xl:mx-0 2xl:max-w-none 2xl:gap-6">
         <header className="flex flex-col gap-3">
           <h1 className="font-serif text-display font-normal leading-tight text-balance">Where your network comes from</h1>
           <p className="text-lead text-ink-muted text-pretty">Add your buyers to find creators who share them.</p>
@@ -229,20 +229,23 @@ export function ConnectView() {
         </div>
       </div>
 
-      <section aria-labelledby="sources-heading" className="mx-auto flex w-full max-w-xl flex-col gap-5 xl:max-w-5xl">
+      <section aria-labelledby="sources-heading" className="mx-auto flex w-full max-w-xl flex-col gap-5 xl:max-w-5xl 2xl:mx-0 2xl:max-w-none 2xl:gap-4">
         <SectionHeader
           id="sources-heading"
           title="More sources"
           description="Optional. Skip any you don't use."
         />
         {/* items-start: a card grows with its own result; the one beside it keeps its height. */}
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
-          <GoogleConnect onResult={onSourceResult} next={next} />
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2 2xl:grid-cols-3">
+          {/* 2xl: Gmail owns the first column (two rows), so its example result grows into its own space. */}
+          <div className="min-w-0 2xl:row-span-2">
+            <GoogleConnect onResult={onSourceResult} next={next} />
+          </div>
           <StripeConnect onResult={onSourceResult} next={next} />
           <LinkedInConnect onResult={onSourceResult} next={next} />
           <StanConnect onResult={onSourceResult} next={next} />
-          {/* Full width at xl: alone on its row, it would leave a hole beside it. */}
-          <div className="min-w-0 xl:col-span-2">
+          {/* xl: full width when it would sit alone (5th cell, Stripe shown); beside Stan when Stripe is hidden (4th cell). A normal cell in the 3-column grid at 2xl. */}
+          <div className="min-w-0 xl:col-span-2 xl:even:col-span-1 2xl:col-span-1">
             <InstagramDemo />
           </div>
         </div>
