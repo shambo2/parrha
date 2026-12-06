@@ -500,3 +500,65 @@ describe("Gmail set up", () => {
     expect(env.db.prepare("SELECT COUNT(*) FROM evidence WHERE source = 'gmail'").pluck().get()).toBe(2);
   });
 });
+
+describe("DEMO_BRAND_DOMAINS stand-in", () => {
+  // friends.test is a personal domain in the fake inbox (m1) and calendar (page 2).
+  const STAND_IN = "friends.test";
+
+  it("unset: matcher is the seeded domains only", async () => {
+    env = setupApiTest(GOOGLE_ENV);
+    const { brandMatcher } = await import("@/lib/server/gmail");
+    const m = brandMatcher(env.db);
+    expect(m.groupOf("lumenskincare.example")).toBe("br_lumen");
+    expect(m.groupOf("mail.lumenskincare.example")).toBe("br_lumen");
+    expect(m.groupOf(STAND_IN)).toBeNull();
+    expect(m.standInHits.size).toBe(0);
+  });
+
+  it("matcher maps the stand-in and its subdomains to the brand; unknown brand ids and generic providers are ignored", async () => {
+    env = setupApiTest(GOOGLE_ENV);
+    const { brandMatcher } = await import("@/lib/server/gmail");
+    const m = brandMatcher(env.db, `br_saltbloom=${STAND_IN},br_nope=other.test,br_lumen=gmail.com,br_glow=lumenskincare.example`);
+    expect(m.groupOf(STAND_IN)).toBe("br_saltbloom");
+    expect(m.groupOf(`eu.mail.${STAND_IN}`)).toBe("br_saltbloom");
+    expect(m.groupOf(`not${STAND_IN}`)).toBeNull();
+    expect(m.groupOf("other.test")).toBeNull();
+    expect(m.groupOf("gmail.com")).toBeNull();
+    // A stand-in cannot steal a seeded domain.
+    expect(m.groupOf("lumenskincare.example")).toBe("br_lumen");
+    expect([...m.standInHits]).toEqual(["br_saltbloom"]);
+  });
+
+  it("import: the brand shows its seeded name and domain with '(demo stand-in)'; the real domain is never stored or shown; scoring unchanged", async () => {
+    env = setupApiTest({ ...GOOGLE_ENV, DEMO_BRAND_DOMAINS: `br_saltbloom=${STAND_IN}` });
+    stubGoogle();
+    const logs: string[] = [];
+    for (const k of ["log", "info", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void logs.push(a.map(String).join(" ")));
+    const at = new Date();
+    const before = insiderContext(env.db, SEED_IDS.lumen, at).scores;
+    const { state, cookie } = await start();
+    expect((await gmailCallback(callbackReq(`code=${CODE}&state=${state}`, cookie))).headers.get("location")).toBe("/connect?gmail=done");
+
+    const gmailRow = env.db.prepare("SELECT detail FROM evidence WHERE id = 'ev_gmail_br_saltbloom'").pluck().get();
+    expect(gmailRow).toBe("1 email with saltbloom.example (demo stand-in), last 2026-12-06");
+    const calRow = env.db.prepare("SELECT detail FROM evidence WHERE id = 'ev_cal_br_saltbloom'").pluck().get();
+    expect(calRow).toBe("1 meeting with saltbloom.example (demo stand-in), last 2026-03-10");
+    // Seeded matches keep today's wording.
+    expect(env.db.prepare("SELECT detail FROM evidence WHERE id = 'ev_gmail_br_lumen'").pluck().get()).toBe("2 emails with lumenskincare.example (last 2026-12-06)");
+
+    const s = GmailStatusResponseSchema.parse(await body(await gmailStatus(getReq("/api/connect/gmail", presenter))));
+    expect(s.lastImport!.brands.find((b) => b.brandId === "br_saltbloom")).toEqual({
+      brandId: "br_saltbloom",
+      name: "Saltbloom Pantry (demo stand-in)",
+      domain: "saltbloom.example",
+      messages: 1,
+      lastDate: "2026-12-06",
+    });
+    expect(s.lastImport!.brands.find((b) => b.brandId === "br_lumen")!.name).toBe("Lumen Skincare");
+    expect(s.calendarImport!.brands.find((b) => b.brandId === "br_saltbloom")!.name).toBe("Saltbloom Pantry (demo stand-in)");
+
+    for (const text of [dbText(), JSON.stringify(s), logs.join("\n")]) expect(text).not.toContain(STAND_IN);
+    // Stand-in evidence is not 'seed' evidence, so insider scores do not move.
+    expect(insiderContext(env.db, SEED_IDS.lumen, at).scores).toEqual(before);
+  });
+});
