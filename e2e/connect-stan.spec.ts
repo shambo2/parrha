@@ -43,14 +43,16 @@ for (const vp of [
     await expect(card.getByText("Your Stan customer export. Emails are hashed.")).toBeVisible();
     await expect(card.getByRole("button", { name: "Upload Stan export (CSV)" })).toBeVisible();
     if (vp.name === "1920") {
-      // Two columns: the Stan and LinkedIn buttons line up; Instagram spans both columns.
+      // Three columns (Gmail spans two rows): the Stan and LinkedIn buttons line up; Instagram
+      // sits under LinkedIn (no Stripe in e2e); the whole page fits one 1920x1080 screen.
       const liBtn = await page.getByTestId("linkedin-connect").getByRole("button", { name: "Upload LinkedIn connections" }).boundingBox();
       const stanBtn = await card.getByRole("button", { name: "Upload Stan export (CSV)" }).boundingBox();
       expect(Math.abs(liBtn!.y - stanBtn!.y)).toBeLessThanOrEqual(1);
       const ig = await page.getByTestId("instagram-demo").boundingBox();
       const liBox = await page.getByTestId("linkedin-connect").boundingBox();
-      const st = await card.boundingBox();
-      expect(ig && liBox && st && Math.abs(ig.x - liBox.x) <= 1 && Math.abs(ig.x + ig.width - (st.x + st.width)) <= 1).toBe(true);
+      expect(ig && liBox && Math.abs(ig.x - liBox.x) <= 1 && Math.abs(ig.width - liBox.width) <= 1 && ig.y > liBox.y + liBox.height).toBe(true);
+      await expect(page.getByTestId("instagram-result")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(1080);
     }
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(SHOTS, `connect-stan-empty-${vp.name}.png`), fullPage: true });
