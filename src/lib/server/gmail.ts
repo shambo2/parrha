@@ -16,6 +16,7 @@ import type { Db } from "@/lib/db/open";
 import { getAppState, listBrands, setAppState } from "@/lib/db/queries";
 import { SEED_IDS } from "@/lib/db/seed-data";
 import { matchBrandDomain, normalizeDomain } from "@/lib/sources/gmail/domains";
+import { parseStandInDomains, STAND_IN_LABEL } from "@/lib/sources/gmail/standin";
 import { scanCalendarDomains, type CalendarScanOptions } from "@/lib/sources/gmail/calendar";
 import { GmailError, googleConfig, revokeToken, scanMessageDomains, type GoogleGrant, type ScanOptions, type ScanResult } from "@/lib/sources/gmail/google";
 
@@ -114,17 +115,26 @@ export function gmailWeight(n: number): number {
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-export function gmailDetail(domain: string, messages: number, lastMs: number): string {
-  return `${plural(messages, "email")} with ${domain} (last ${day(lastMs)})`;
+/**
+ * "3 emails with lumenskincare.example (last 2026-11-28)". With `standIn` (DEMO_BRAND_DOMAINS
+ * matched): "3 emails with lumenskincare.example (demo stand-in), last 2026-11-28". `domain` is
+ * always the brand's own seeded domain, never the real stand-in domain.
+ */
+export function gmailDetail(domain: string, messages: number, lastMs: number, standIn = false): string {
+  return standIn
+    ? `${plural(messages, "email")} with ${domain} ${STAND_IN_LABEL}, last ${day(lastMs)}`
+    : `${plural(messages, "email")} with ${domain} (last ${day(lastMs)})`;
 }
 
-export function calendarDetail(domain: string, meetings: number, lastMs: number): string {
-  return `${plural(meetings, "meeting")} with ${domain} (last ${day(lastMs)})`;
+export function calendarDetail(domain: string, meetings: number, lastMs: number, standIn = false): string {
+  return standIn
+    ? `${plural(meetings, "meeting")} with ${domain} ${STAND_IN_LABEL}, last ${day(lastMs)}`
+    : `${plural(meetings, "meeting")} with ${domain} (last ${day(lastMs)})`;
 }
 
 type GoogleSource = "gmail" | "calendar";
 
-const SOURCES: Record<GoogleSource, { key: string; idPrefix: string; detail: (domain: string, n: number, lastMs: number) => string }> = {
+const SOURCES: Record<GoogleSource, { key: string; idPrefix: string; detail: (domain: string, n: number, lastMs: number, standIn?: boolean) => string }> = {
   gmail: { key: LAST_IMPORT_KEY, idPrefix: "ev_gmail_", detail: gmailDetail },
   calendar: { key: "calendar_last_import", idPrefix: "ev_cal_", detail: calendarDetail },
 };
@@ -137,19 +147,44 @@ interface StoredSummary {
   importedAt: string;
   /** Matched brand id -> message / meeting count (the evidence row holds dates and the line). */
   counts: Record<string, number>;
+  /** Brand ids matched through a DEMO_BRAND_DOMAINS stand-in (labelled on screen). */
+  standIn: string[];
 }
 
-/** domain -> brand id for every brand in the DB, and a groupOf for the scanners. */
-function brandMatcher(db: Db): (domain: string) => string | null {
+export interface BrandMatcher {
+  /** domain -> brand id (exact or subdomain), null when no network brand. */
+  groupOf: (domain: string) => string | null;
+  /** Brand ids that matched through a stand-in domain so far. */
+  standInHits: Set<string>;
+}
+
+/**
+ * domain -> brand id for every brand in the DB, and a groupOf for the scanners. `standIn`
+ * (default: DEMO_BRAND_DOMAINS) adds real domains that stand in for seeded brands; entries for
+ * unknown brand ids or that collide with a seeded domain are ignored. Seeded domains win.
+ */
+export function brandMatcher(db: Db, standIn: string | undefined = process.env.DEMO_BRAND_DOMAINS): BrandMatcher {
   const brandByDomain = new Map<string, string>();
   for (const b of listBrands(db)) {
     const d = normalizeDomain(b.domain);
     if (d) brandByDomain.set(d, b.id);
   }
+  const brandIds = new Set(brandByDomain.values());
+  const standInByDomain = new Map<string, string>();
+  for (const [d, id] of parseStandInDomains(standIn)) if (brandIds.has(id) && !brandByDomain.has(d)) standInByDomain.set(d, id);
   const brandDomains = new Set(brandByDomain.keys());
-  return (d) => {
-    const hit = matchBrandDomain(d, brandDomains);
-    return hit ? (brandByDomain.get(hit) ?? null) : null;
+  const standInDomains = new Set(standInByDomain.keys());
+  const standInHits = new Set<string>();
+  return {
+    standInHits,
+    groupOf: (d) => {
+      const hit = matchBrandDomain(d, brandDomains);
+      if (hit) return brandByDomain.get(hit) ?? null;
+      const alt = standInDomains.size ? matchBrandDomain(d, standInDomains) : null;
+      const id = alt ? (standInByDomain.get(alt) ?? null) : null;
+      if (id) standInHits.add(id);
+      return id;
+    },
   };
 }
 
@@ -158,7 +193,7 @@ function brandMatcher(db: Db): (domain: string) => string | null {
  * for both sources: the evidence type CHECK has no 'meeting'; `source` tells them apart) and
  * store the counts. Only brand ids, counts and dates come in: no address, name or title.
  */
-function persist(db: Db, source: GoogleSource, scan: ScanResult, now: Date): void {
+function persist(db: Db, source: GoogleSource, scan: ScanResult, now: Date, standInHits: ReadonlySet<string> = new Set()): void {
   const cfg = SOURCES[source];
   const summary: StoredSummary = {
     scanned: scan.scanned,
@@ -167,6 +202,7 @@ function persist(db: Db, source: GoogleSource, scan: ScanResult, now: Date): voi
     capped: scan.capped,
     importedAt: now.toISOString(),
     counts: Object.fromEntries([...scan.groups].map(([id, t]) => [id, t.count])),
+    standIn: [...scan.groups.keys()].filter((id) => standInHits.has(id)),
   };
   const insert = db.prepare(
     `INSERT INTO evidence (id, creator_id, brand_id, type, detail, first_at, last_at, amount_usd, days_to_pay, weight, source)
@@ -182,7 +218,7 @@ function persist(db: Db, source: GoogleSource, scan: ScanResult, now: Date): voi
         id: `${cfg.idPrefix}${brandId}`,
         creator_id: SEED_IDS.requester,
         brand_id: brandId,
-        detail: cfg.detail(domainOf.get(brandId) ?? "", t.count, last),
+        detail: cfg.detail(domainOf.get(brandId) ?? "", t.count, last, standInHits.has(brandId)),
         first_at: new Date(first).toISOString(),
         last_at: new Date(last).toISOString(),
         weight: gmailWeight(t.count),
@@ -198,15 +234,17 @@ function persist(db: Db, source: GoogleSource, scan: ScanResult, now: Date): voi
  * GmailError. Does not revoke: the caller owns the token (one sign-in, two imports).
  */
 export async function importGmail(db: Db, token: string, opts: Omit<ScanOptions, "groupOf"> = {}, now: Date = new Date()): Promise<GmailImport> {
-  const scan = await scanMessageDomains(token, { ...opts, groupOf: brandMatcher(db) });
-  persist(db, "gmail", scan, now);
+  const m = brandMatcher(db);
+  const scan = await scanMessageDomains(token, { ...opts, groupOf: m.groupOf });
+  persist(db, "gmail", scan, now, m.standInHits);
   return lastGmailImport(db)!;
 }
 
 /** Scan the last 12 months of the primary calendar's attendees and replace the 'calendar' evidence. */
 export async function importCalendar(db: Db, token: string, opts: Omit<CalendarScanOptions, "groupOf" | "now"> = {}, now: Date = new Date()): Promise<CalendarImport> {
-  const scan = await scanCalendarDomains(token, { ...opts, now, groupOf: brandMatcher(db) });
-  persist(db, "calendar", scan, now);
+  const m = brandMatcher(db);
+  const scan = await scanCalendarDomains(token, { ...opts, now, groupOf: m.groupOf });
+  persist(db, "calendar", scan, now, m.standInHits);
   return lastCalendarImport(db)!;
 }
 
@@ -242,7 +280,8 @@ function readSummary(db: Db, source: GoogleSource): StoredSummary | null {
     if (typeof v.scanned !== "number" || typeof v.distinctDomains !== "number" || typeof v.importedAt !== "string") return null;
     const counts: Record<string, number> = {};
     for (const [k, n] of Object.entries(v.counts ?? {})) if (Number.isInteger(n) && n >= 0) counts[k] = n;
-    return { scanned: v.scanned, distinctDomains: v.distinctDomains, timedOut: v.timedOut === true, capped: v.capped === true, importedAt: v.importedAt, counts };
+    const standIn = Array.isArray(v.standIn) ? v.standIn.filter((x): x is string => typeof x === "string") : [];
+    return { scanned: v.scanned, distinctDomains: v.distinctDomains, timedOut: v.timedOut === true, capped: v.capped === true, importedAt: v.importedAt, counts, standIn };
   } catch {
     return null;
   }
@@ -256,7 +295,7 @@ interface MatchedRow {
   lastDate: string;
 }
 
-function lastImport(db: Db, source: GoogleSource): (Omit<StoredSummary, "counts"> & { brands: MatchedRow[] }) | null {
+function lastImport(db: Db, source: GoogleSource): (Omit<StoredSummary, "counts" | "standIn"> & { brands: MatchedRow[] }) | null {
   const summary = readSummary(db, source);
   if (!summary) return null;
   const rows = db
@@ -273,7 +312,8 @@ function lastImport(db: Db, source: GoogleSource): (Omit<StoredSummary, "counts"
     importedAt: summary.importedAt,
     brands: rows.slice(0, 200).map((r) => ({
       brandId: r.brand_id,
-      name: r.name,
+      // A stand-in match shows the seeded brand with a plain label, never the real domain.
+      name: summary.standIn.includes(r.brand_id) ? `${r.name} ${STAND_IN_LABEL}` : r.name,
       domain: normalizeDomain(r.domain) ?? r.domain.toLowerCase(),
       count: summary.counts[r.brand_id] ?? 0,
       lastDate: r.last_at.slice(0, 10),
