@@ -365,7 +365,8 @@ export const graph = {
      * ms per hop, linear so the hops join into one sweep; a wider light-ember copy under it at
      * `softAlpha` (wider by `softExtra`, at most twice the line width, so the thin brand line stays thin).
      */
-    sweep: { color: "#fff3e8", length: 0.35, segment: 300, softColor: ember.light, softExtra: 8, softAlpha: 0.4 },
+    // The last (brand) hop eases out (`lastEasing`) and never draws thinner than `minWidth` core / `minSoftWidth` soft.
+    sweep: { color: "#fff3e8", length: 0.45, segment: 450, lastEasing: "cubic-bezier(0, 0, 0.2, 1)", minWidth: 6, minSoftWidth: 12, softColor: ember.light, softExtra: 8, softAlpha: 0.6 },
     /** Dark casing drawn under every lit path so it separates from crossing context edges. */
     casing: { color: board.bg, extra: 4 },
   },

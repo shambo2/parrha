@@ -135,6 +135,7 @@ export default function GraphMap({ snapshot }: GraphMapProps) {
                 d={edgePath(a, b, e.kind === "brand" ? "late" : e.from === youId ? "early" : "mid")}
                 stroke={strokeFor(e.status, e.kind, closed)}
                 status={e.status}
+                last={e.kind === "brand"}
                 particles={edgeParticles(e.status, e.kind, closed, reduced)}
                 hop={e.hop}
                 born={born}
@@ -208,13 +209,15 @@ interface EdgeProps {
   d: string;
   stroke: Stroke;
   status: RouteStatus;
+  /** The brand hop: the sweep's last leg (eases out, minimum width). */
+  last: boolean;
   particles: boolean;
   hop: number;
   born: React.RefObject<number>;
   reduced: boolean;
 }
 
-function Edge({ id, d, stroke, status, particles, hop, born, reduced }: EdgeProps) {
+function Edge({ id, d, stroke, status, last, particles, hop, born, reduced }: EdgeProps) {
   const ref = useRef<SVGGElement>(null);
   const sweepRef = useRef<SVGGElement>(null);
   const prevStatus = useRef(status);
@@ -229,10 +232,10 @@ function Edge({ id, d, stroke, status, particles, hop, born, reduced }: EdgeProp
       p.animate([{ strokeDashoffset: sw.length, opacity: 1 }, { strokeDashoffset: -1, opacity: 1 }], {
         duration: sw.segment,
         delay: hop * sw.segment,
-        easing: "linear",
+        easing: last ? sw.lastEasing : "linear",
       });
     }
-  }, [status, hop, reduced]);
+  }, [status, hop, last, reduced]);
   // Draw in left to right (the map always reads left to right), once, when the path first appears.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -277,7 +280,11 @@ function Edge({ id, d, stroke, status, particles, hop, born, reduced }: EdgeProp
               fill="none"
               stroke={soft ? graph.edge.sweep.softColor : graph.edge.sweep.color}
               strokeOpacity={soft ? graph.edge.sweep.softAlpha : 1}
-              strokeWidth={stroke.width + (soft ? Math.min(graph.edge.sweep.softExtra, stroke.width * 2) : 0)}
+              strokeWidth={
+                soft
+                  ? Math.max(stroke.width + Math.min(graph.edge.sweep.softExtra, stroke.width * 2), graph.edge.sweep.minSoftWidth)
+                  : Math.max(stroke.width, graph.edge.sweep.minWidth)
+              }
               strokeDasharray={`${graph.edge.sweep.length} 2`}
               strokeDashoffset={graph.edge.sweep.length}
               strokeLinecap="round"

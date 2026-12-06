@@ -79,12 +79,15 @@ describe("map motion", () => {
     for (const bg of fields) expect(contrast(p.color, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("the answered sweep runs you to brand in about 600-900 ms over a 2-3 hop route, near-white like the dots", () => {
+  it("the answered sweep runs you to brand in about 900-1500 ms over a 2-3 hop route, near-white like the dots", () => {
     const s = graph.edge.sweep;
     expect(s.color).toBe(graph.edge.particle.color);
     expect(s.softColor).toBe(ember.light);
     expect(2 * s.segment).toBeGreaterThanOrEqual(600);
-    expect(3 * s.segment).toBeLessThanOrEqual(900);
+    expect(3 * s.segment).toBeLessThanOrEqual(1500);
+    expect(s.minWidth).toBeGreaterThanOrEqual(6);
+    expect(s.minSoftWidth).toBeGreaterThanOrEqual(12);
+    expect(s.softAlpha).toBeGreaterThanOrEqual(0.6);
     expect(s.length).toBeGreaterThan(0);
     expect(s.length).toBeLessThan(1);
   });
