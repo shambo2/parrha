@@ -1,11 +1,14 @@
 "use client";
 
-// F13 "Connect Gmail and Calendar" on /connect. Renders nothing unless the server has a Google
-// OAuth client set up and the presenter session is unlocked. Shows counts and network brands only.
+// F13 "Connect Gmail and Calendar" on /connect. The real "Connect" button shows only when the
+// server has a Google OAuth client set up and the presenter session is unlocked. "Show an example"
+// always shows: it fills the normal result view from GMAIL_EXAMPLE (invented, client-only, no
+// request). Shows counts and network brands only.
 import { useEffect, useRef, useState } from "react";
 import type { GmailStatusResponse } from "@/lib/api/contracts";
 import { Card, Chip, ErrorState, Icon, buttonClasses, type IconName } from "@/components/ui";
 import {
+  GMAIL_EXAMPLE,
   GMAIL_START_HREF,
   calendarBrandLine,
   calendarHeadline,
@@ -18,6 +21,7 @@ import {
   type GmailBrandLine,
   type GmailOutcome,
 } from "@/lib/client/connect";
+import { SampleButton } from "./SampleButton";
 import { SourceCard, SourceNextLink, type NextStep } from "./SourceCard";
 import { useRevealOnResult } from "@/lib/client/reveal";
 
@@ -27,6 +31,8 @@ export function GoogleConnect({ onResult, next }: { onResult?: () => void; next?
   const [failed, setFailed] = useState(false);
   // Google just sent the presenter back with a finished import (?gmail=done).
   const [fresh, setFresh] = useState(false);
+  // "Show an example" was tapped: the result view shows GMAIL_EXAMPLE instead of the real import.
+  const [example, setExample] = useState(false);
   const { ref: resultRef, reveal } = useRevealOnResult<HTMLDivElement>();
   // undefined = not read yet. A ref survives StrictMode's dev re-run of the effect below.
   const outcomeRef = useRef<GmailOutcome | null | undefined>(undefined);
@@ -57,28 +63,41 @@ export function GoogleConnect({ onResult, next }: { onResult?: () => void; next?
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!status?.configured) return null;
-  const mail = status.lastImport;
-  const cal = status.calendarImport;
-  const ran = mail !== null || cal !== null;
+  const configured = status?.configured === true;
+  const mail = example ? GMAIL_EXAMPLE.lastImport : (status?.lastImport ?? null);
+  const cal = example ? GMAIL_EXAMPLE.calendarImport : (status?.calendarImport ?? null);
+  const ran = status?.lastImport != null || status?.calendarImport != null;
+
+  function showExample() {
+    setFailed(false);
+    setExample(true);
+    reveal();
+  }
 
   return (
     <SourceCard id="google-heading" title="Gmail and Calendar" description="See which network brands you emailed or met.">
       <div className="flex flex-col gap-3">
-        <a
-          href={GMAIL_START_HREF}
-          className={buttonClasses({
-            variant: "secondary",
-            size: "lg",
-            fullWidth: true,
-            // The label wraps at 375 instead of overflowing (the base button is nowrap).
-            className: "h-auto! min-h-12 whitespace-normal! py-3 text-center",
-          })}
-        >
-          <Icon name="mail" className="shrink-0" />
-          {ran ? "Check Gmail and Calendar again" : "Connect Gmail and Calendar"}
-        </a>
-        <p className="text-caption text-ink-subtle text-pretty">Reads only who you emailed and met. It never reads messages or event details.</p>
+        {configured ? (
+          <a
+            href={GMAIL_START_HREF}
+            className={buttonClasses({
+              variant: "secondary",
+              size: "lg",
+              fullWidth: true,
+              // The label wraps at 375 instead of overflowing (the base button is nowrap).
+              className: "h-auto! min-h-12 whitespace-normal! py-3 text-center",
+            })}
+          >
+            <Icon name="mail" className="shrink-0" />
+            {ran ? "Check Gmail and Calendar again" : "Connect Gmail and Calendar"}
+          </a>
+        ) : null}
+        <SampleButton loading={false} disabled={false} onClick={showExample}>
+          Show an example
+        </SampleButton>
+        {configured ? (
+          <p className="text-caption text-ink-subtle text-pretty">Reads only who you emailed and met. It never reads messages or event details.</p>
+        ) : null}
       </div>
       {failed ? (
         <ErrorState layout="inline" icon="alert" title="Couldn't read your Google account" description="Try again, or carry on without it." />
